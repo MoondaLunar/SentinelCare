@@ -24,6 +24,7 @@ public final class EmergencyAccessPolicy {
                                                boolean emergencyNotePermission) {
         return mayReadSummary(verifiedIdentity, validEmergencySession, patientInScope)
             && emergencyNotePermission
+            && assignedDepartment != null
             && NOTE_ENABLED_DEPARTMENTS.contains(assignedDepartment);
     }
 }
