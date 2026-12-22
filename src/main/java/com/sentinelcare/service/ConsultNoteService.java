@@ -32,10 +32,19 @@ public class ConsultNoteService {
         if (consultNote == null || consultNote.getPatient() == null) {
             throw new IllegalArgumentException("Consult note requires a patient.");
         }
+        String author = patientAuthorizationService.currentUsername();
+        if (author == null || author.isBlank()
+                || (!patientAuthorizationService.isAdmin() && !patientAuthorizationService.isClinician())) {
+            throw new SecurityException("Authenticated clinical staff required.");
+        }
         if (!patientAuthorizationService.canAccessPatient(consultNote.getPatient().getId())) {
             throw new SecurityException("Clinician cannot create notes for an unauthorized patient.");
         }
-        consultNote.setPatient(patientAuthorizationService.loadAuthorizedPatient(consultNote.getPatient().getId()));
-        return consultNoteRepository.save(consultNote);
+        // Persist a new note with server-derived authorship and a loaded, authorized patient.
+        // Never trust providerName or entity identity supplied by the request.
+        ConsultNote attributedNote = new ConsultNote(
+            patientAuthorizationService.loadAuthorizedPatient(consultNote.getPatient().getId()),
+            author, consultNote.getNoteText());
+        return consultNoteRepository.save(attributedNote);
     }
 }
