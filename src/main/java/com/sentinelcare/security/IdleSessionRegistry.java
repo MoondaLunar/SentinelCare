@@ -24,8 +24,8 @@ public class IdleSessionRegistry {
     public String create(String username) {
         String id = UUID.randomUUID().toString();
         Instant now = clock.instant();
-        // Sessions left behind by clients that never call again (every token expires
-        // absolutely after 15 minutes) are otherwise never removed. Sweep on login so
+        // Sessions left behind by clients that never call again expire after
+        // IDLE_LIMIT (5 minutes) and are otherwise never removed. Sweep on login so
         // the map cannot grow without bound under repeated logins.
         evictExpired(now);
         sessions.put(id, new Session(username, now));
