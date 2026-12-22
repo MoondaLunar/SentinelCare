@@ -37,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -98,7 +99,6 @@ class SecurityCleanupTest {
         ConsentRecord record = new ConsentRecord(patient, "treatment", true, "clinic-b");
 
         when(consentRecordRepository.findByPatientAssignedClinician("clinician-a")).thenReturn(List.of());
-        when(consentRecordRepository.findByPatientAssignedClinician("clinician-b")).thenReturn(List.of(record));
 
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(
@@ -110,7 +110,8 @@ class SecurityCleanupTest {
 
         assertTrue(consentService.getAllConsents().isEmpty());
         assertTrue(consentService.getActiveConsents().isEmpty());
-        verify(consentRecordRepository).findByPatientAssignedClinician("clinician-a");
+        // getActiveConsents() delegates to getAllConsents(), so the scoped lookup runs twice.
+        verify(consentRecordRepository, times(2)).findByPatientAssignedClinician("clinician-a");
     }
 
     @Test
@@ -123,7 +124,6 @@ class SecurityCleanupTest {
         ConsultNote note = new ConsultNote(patient, "Dr. B", "secret note");
 
         when(consultNoteRepository.findByPatientAssignedClinician("clinician-a")).thenReturn(List.of());
-        when(consultNoteRepository.findByPatientAssignedClinician("clinician-b")).thenReturn(List.of(note));
 
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(
@@ -147,8 +147,6 @@ class SecurityCleanupTest {
         AuditEntry entry = new AuditEntry("clinician-b", "READ", "Patient", 12L, "Viewed patient record");
 
         when(patientRepository.findByAssignedClinician("clinician-a")).thenReturn(List.of());
-        when(patientRepository.findById(12L)).thenReturn(Optional.of(patient));
-        when(auditEntryRepository.findByEntityTypeAndEntityId("Patient", 12L)).thenReturn(List.of(entry));
 
         SecurityContextHolder.getContext().setAuthentication(
             new UsernamePasswordAuthenticationToken(

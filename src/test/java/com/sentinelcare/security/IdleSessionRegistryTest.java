@@ -32,6 +32,17 @@ class IdleSessionRegistryTest {
         assertFalse(registry.valid(id, "clinician"));
     }
 
+    @Test void expiredSessionsAreSweptSoTheRegistryCannotGrowWithoutBound() {
+        MutableClock clock = new MutableClock();
+        IdleSessionRegistry registry = new IdleSessionRegistry(clock);
+        for (int i = 0; i < 50; i++) registry.create("clinician");
+        assertEquals(50, registry.trackedSessions());
+        clock.advanceSeconds(301);
+        assertEquals(50, registry.trackedSessions()); // nothing swept until the next login
+        registry.create("clinician");
+        assertEquals(1, registry.trackedSessions());
+    }
+
     private static final class MutableClock extends Clock {
         private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-01-01T00:00:00Z"));
         void advanceSeconds(long seconds) { now.updateAndGet(t -> t.plusSeconds(seconds)); }
