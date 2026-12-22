@@ -1,5 +1,6 @@
 package com.sentinelcare.security;
 
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Duration;
@@ -23,37 +24,47 @@ public class IdleSessionRegistry {
 
     public String create(String username) {
         String id = UUID.randomUUID().toString();
-        Instant now = clock.instant();
-        // Sessions left behind by clients that never call again expire after
-        // IDLE_LIMIT (5 minutes) and are otherwise never removed. Sweep on login so
-        // the map cannot grow without bound under repeated logins.
-        evictExpired(now);
-        sessions.put(id, new Session(username, now));
+        sessions.put(id, new Session(username, clock.instant()));
         return id;
     }
 
     /** Number of session records currently held. Diagnostic only; not an authorization check. */
     int trackedSessions() { return sessions.size(); }
 
-    private void evictExpired(Instant now) {
-        sessions.values().removeIf(session -> !now.isBefore(session.lastActivity().plus(IDLE_LIMIT)));
+    // Sweep independently of logins. Authorization still checks the exact idle deadline.
+    // Recheck under the per-key map computation to preserve a concurrently refreshed session.
+    @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
+    public void evictExpired() {
+        Instant now = clock.instant();
+        sessions.forEach((id, session) -> {
+            if (expired(session, now)) {
+                sessions.computeIfPresent(id, (key, current) ->
+                    expired(current, clock.instant()) ? null : current);
+            }
+        });
     }
 
     public boolean valid(String id, String username) {
         if (id == null || username == null) return false;
-        Instant now = clock.instant();
         Session session = sessions.computeIfPresent(id, (key, old) ->
-            old.username().equals(username) && now.isBefore(old.lastActivity().plus(IDLE_LIMIT)) ? old : null);
-        return session != null;
+            expired(old, clock.instant()) ? null : old);
+        return session != null && username.equals(session.username());
     }
 
     public boolean activity(String id, String username) {
         if (id == null || username == null) return false;
-        Instant now = clock.instant();
-        Session session = sessions.computeIfPresent(id, (key, old) ->
-            old.username().equals(username) && now.isBefore(old.lastActivity().plus(IDLE_LIMIT))
-                ? new Session(username, now) : null);
-        return session != null;
+        Session session = sessions.computeIfPresent(id, (key, old) -> {
+            Instant now = clock.instant();
+            if (expired(old, now)) return null;
+            if (!username.equals(old.username())) return old;
+            // A backward clock adjustment must not shorten the last activity time.
+            return new Session(old.username(), now.isAfter(old.lastActivity()) ? now : old.lastActivity());
+        });
+        return session != null && username.equals(session.username());
+    }
+
+    private boolean expired(Session session, Instant now) {
+        return !now.isBefore(session.lastActivity().plus(IDLE_LIMIT));
     }
 
     public void revoke(String id) { if (id != null) sessions.remove(id); }
