@@ -6,8 +6,9 @@
 - Each login gets a unique server-tracked session ID (JWT jti).
 - An authenticated session expires after **five minutes without an explicit user-activity event**.
 - Ordinary API calls, polling, background synchronization, camera detections and network traffic **do not** refresh the timer.
-- POST /api/v1/auth/activity with the current Bearer token refreshes the server deadline only while the session is still valid. The client MUST call it only in response to actual user interaction, not periodically or from camera motion. Throttle/coalesce bursts of real events.
+- POST /api/v1/auth/activity with the current Bearer token refreshes the server deadline only while the session is still valid. The client MUST call it only in response to actual user interaction, not periodically or from camera motion. Throttle/coalesce bursts of real events. The backend cannot independently prove that a client-reported event came from a human.
 - POST /api/v1/auth/logout revokes the session. Expired sessions cannot be revived.
+- A scheduled sweep runs with a 60-second fixed delay to remove abandoned idle records independently of logins. Access is denied at the exact idle deadline even before cleanup. Wrong-identity requests do not renew or revoke another user's live session.
 - The registry is in-memory, single-node and prototype-only: restart logs everyone out; multi-instance deployment requires shared storage and lifecycle management.
 - There is no frontend in this repository. Therefore a visible five-minute lock, client-side idle tracking, token clearing and camera behavior **are not yet implemented**. The server denies expired sessions regardless of UI state.
 - A short absolute token expiry can interrupt an active user after 15 minutes; a future renewal mechanism must preserve the independent five-minute idle limit.
